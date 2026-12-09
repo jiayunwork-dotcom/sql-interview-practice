@@ -336,14 +336,41 @@ def _serve_frontend_index(request: Request) -> Response:
     return HTMLResponse(index_html)
 
 
+# Requests for build assets (anything under Vite's hashed /assets/ output, or
+# any path with a file extension) must never fall through to the SPA index: a
+# missing asset is a genuine 404, and serving index.html for it would make an
+# exposed .js.map look like a normal page (HTML 200) instead of failing loudly.
+_ASSET_PATH_RE = re.compile(r"^assets/")
+_FILE_EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+$")
+# Source maps are for the error-monitoring service only. The build never emits
+# them into dist, but a stale .map from an older release can still be sitting on
+# disk in a long-lived static directory — block them before any file serving,
+# regardless of whether the file physically exists.
+_SOURCE_MAP_RE = re.compile(r"\.map$", re.IGNORECASE)
+
+
+def _is_asset_request(asset_path: str) -> bool:
+    return bool(_ASSET_PATH_RE.match(asset_path) or _FILE_EXTENSION_RE.search(asset_path))
+
+
 def _serve_frontend_path(asset_path: str, request: Request) -> Response:
     if not FRONTEND_DIST_DIR.exists():
         raise HTTPException(status_code=404, detail="Frontend bundle not found")
+
+    # Never expose a source map, even one left behind on disk by an old build.
+    if _SOURCE_MAP_RE.search(asset_path):
+        raise HTTPException(status_code=404, detail="Asset not found")
 
     requested_path = (FRONTEND_DIST_DIR / asset_path).resolve()
     dist_root = FRONTEND_DIST_DIR.resolve()
     if requested_path.is_file() and requested_path.is_relative_to(dist_root):
         return FileResponse(requested_path)
+
+    # Missing build artifacts get a real 404 — never the SPA's index HTML and
+    # never a map. Extensionless paths remain client-side routes and keep their
+    # index.html fallback.
+    if _is_asset_request(asset_path):
+        raise HTTPException(status_code=404, detail="Asset not found")
 
     return _serve_frontend_index(request)
 

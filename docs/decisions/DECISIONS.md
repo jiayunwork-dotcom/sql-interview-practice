@@ -35,6 +35,13 @@ Keep entries to 4–6 lines. Friction kills logs; if it's longer than the change
 
 ## Entries
 
+## 2026-12-09 — Emit source maps only when Sentry upload is configured; 404 any `.map` at the edge
+**Area:** frontend · ops · privacy · **Status:** accepted
+**Decision:** The unconditional `sourcemap:'hidden'` left a physical 4.8MB `.map` in `frontend/dist` on every no-Sentry build (hidden only drops the comment). Now `build.sourcemap` is `false` unless `SENTRY_AUTH_TOKEN`+`SENTRY_ORG`+`SENTRY_PROJECT` are all set, in which case the existing plugin uploads and deletes the maps; an `assert-no-sourcemaps-in-dist` Vite plugin fails the build if any map or `sourceMappingURL` (standalone or inline data:) would ship. The SPA static handler also returns a real 404 for any `*.map` (even a stale file on disk) and for missing `/assets/` files instead of falling back to index HTML.
+**Rejected:** Keeping `hidden` and relying only on post-upload deletion — that only works when the plugin runs, so unconfigured/local builds still shipped full source. Rejected deleting maps with a separate postbuild script too; the in-build guard fails loudly rather than silently cleaning.
+**Affects:** `frontend/vite.config.js`, `frontend/src/build-tests/sourcemaps.test.mjs`, `frontend/scripts/sentry-mock/server.mjs`, `backend/routers/spa.py`, `backend/tests/test_spa_static_assets.py`, `docs/frontend.md`, `docs/deployment.md`
+**Supersedes:** 2026-06-17 — sourcemap cleanup (the `filesToDeleteAfterUpload` half is retained; the always-emit-`hidden` premise is reversed)
+
 ## 2026-07-18 — Noindex unmapped question pages, real 301s for legacy paths, index /pricing
 **Area:** frontend · ops · **Status:** accepted
 **Decision:** Google Search Console flagged 150+ pages as duplicate/undiscovered. Root cause: the SPA catch-all (`backend/routers/spa.py`) served every unmapped route (medium/hard question pages, every question on the 6 MCQ-only tracks, `/pricing`) with the raw homepage meta/canonical, and 5 legacy path redirects were client-side-only `<Navigate>` (never a real HTTP 3xx). Fixed by: (1) pattern-matched auto-`noindex` for unmapped `/practice/<topic>/questions/<id>` paths, (2) real server-side 301s for all legacy paths registered before the catch-all, (3) added `/pricing` to `_build_seo_meta()` + sitemap. Also removed the undocumented bare `/questions/{id}` JSON API alias in `backend/routers/questions.py` (only `/api/questions/{id}` is in `docs/backend.md`; the bare alias shadowed the new `/questions/{id}` HTML redirect at the identical path template) and repointed its two test call-sites at `/api/questions/{id}`.
@@ -429,7 +436,7 @@ Keep entries to 4–6 lines. Friction kills logs; if it's longer than the change
 **Affects:** frontend/src/App.js, frontend/src/components/Topbar.js, frontend/index.html, docs/design/color-palette.md, docs/frontend.md, CLAUDE.md § Design system.
 
 ## 2026-06-17 — Sentry replay masking, frontend Sentry.setUser, sourcemap cleanup
-**Area:** frontend · ops · privacy · **Status:** accepted
+**Area:** frontend · ops · privacy · **Status:** superseded (sourcemap portion — see 2026-12-09 entry)
 **Decision:** Three coordinated Sentry hardening changes before launch: (1) `maskAllText:true` on Session Replay so visible PII (email in topbar, question content) never reaches Sentry's servers; (2) `Sentry.setUser` added in `AuthContext.js` alongside `identifyUser` calls so frontend errors carry user/plan attribution independent of backend tagging; (3) `filesToDeleteAfterUpload: ['./dist/**/*.map']` in the Vite plugin so `.map` files are uploaded to Sentry then stripped from the served bundle (`hidden` only omits the `sourceMappingURL` comment — files were still publicly accessible at `/assets/*.js.map`). Privacy policy updated to accurately describe these behaviors.
 **Rejected:** Keeping `maskAllText:false` for richer replay signal — the mismatch with the policy's "anonymised" wording and the real PII leak (email rendered in topbar captured verbatim in replays) outweighed the triage convenience. User attribution is retained via explicit `setUser(id, email)`; the only debugging loss is unmasked ambient page text.
 **Affects:** `frontend/src/index.js`, `frontend/src/contexts/AuthContext.js`, `frontend/vite.config.js`, `frontend/src/pages/PrivacyPolicyPage.js`, `docs/frontend.md`

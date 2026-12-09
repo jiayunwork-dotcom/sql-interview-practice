@@ -506,7 +506,7 @@ Initialized via `analytics.js` when `VITE_POSTHOG_KEY` is available. In local de
 
 **Funnel:** Landing → Track selection → First question → First solve → Registration → Plan upgrade.
 
-**Production sourcemaps:** `vite.config.js` emits hidden sourcemaps for production builds. If `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT` are provided during build, `@sentry/vite-plugin` uploads them automatically, then deletes them from `dist/` via `filesToDeleteAfterUpload`. This matters because `sourcemap:'hidden'` only omits the `//# sourceMappingURL` comment — the `.map` files are still present in `dist/` and served by the backend's static handler without the delete step.
+**Production sourcemaps:** source maps exist only when the Sentry upload is configured. If `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT` are provided during build, `vite.config.js` turns on `sourcemap:'hidden'` and `@sentry/vite-plugin` uploads the maps, then deletes them from `dist/` via `filesToDeleteAfterUpload`. Without those variables the build sets `sourcemap:false`, so no `.map` file and no `sourceMappingURL` comment is emitted at all — the previous unconditional `sourcemap:'hidden'` left physical `.map` files in `dist/` on no-Sentry builds. A `assert-no-sourcemaps-in-dist` build plugin additionally fails the build if any map or mapping comment would ship, and the backend returns 404 for any `*.map` request (including a stale map left on disk). Regressions live in `frontend/src/build-tests/sourcemaps.test.mjs` (`npm run test:build`) and `backend/tests/test_spa_static_assets.py`.
 
 ---
 

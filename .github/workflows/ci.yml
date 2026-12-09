@@ -96,3 +96,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Source-map build regressions
+        # Builds twice (no-Sentry and mock-Sentry upload via an in-process
+        # server), asserting dist never contains maps/mapping comments and the
+        # uploaded map symbolicates the shipped bundle. Fully offline.
+        run: npm run test:build
